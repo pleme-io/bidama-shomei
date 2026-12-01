@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "bluefile_b3": "b3:cda2a8decac215be9d09cc08c43644d56d904681a78d469c68461c8a506cce6d",
+  "manifest": {
+    "schema": 1,
+    "name": "bidama-shomei",
+    "version": "0.1.0",
+    "needs": {},
+    "when": "anytime",
+    "sources": {},
+    "packages": [
+      "bidamas"
+    ],
+    "runs": {},
+    "tools": [],
+    "checks": {},
+    "apps": {},
+    "catalog": "bidamas/CATALOG.md",
+    "coverage": "gen/test-beside.b"
+  },
+  "sources": {}
+}
