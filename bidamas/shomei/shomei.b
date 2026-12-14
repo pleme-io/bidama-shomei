@@ -78,20 +78,6 @@ def signing_keypair(seed_hex)
   ed25519_keypair(seed_hex)
 end
 
-@doc """
-keypair_secret: The secret half of a keypair: the seed, in lowercase hex. Never publish it.
-"""
-def keypair_secret(kp)
-  first(kp)
-end
-
-@doc """
-keypair_public: The public half of a keypair, in lowercase hex. This is what a verifier holds.
-"""
-def keypair_public(kp)
-  kp[1]
-end
-
 # ── signed messages ────────────────────────────────────────────────
 
 @doc """
@@ -634,16 +620,16 @@ test "the empty message: the official BLAKE3 vector and RFC 8032 TEST 1"
     "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
   assert hash_message([]) == hash_message("")
   kp = signing_keypair("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
-  assert keypair_public(kp) ==
+  assert second(kp) ==
     "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
-  assert sign_message(keypair_secret(kp), "") ==
+  assert sign_message(first(kp), "") ==
     "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
 end
 
 test "RFC 8032 TEST 2 (the one byte 0x72, written as r) and TEST 3 (bytes af 82)"
   pub2 = "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"
   sig2 = "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00"
-  assert keypair_public(
+  assert second(
     signing_keypair("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb")
   ) == pub2
   assert sign_message(
@@ -664,28 +650,14 @@ end
 test "a signature round-trips, and fails for a changed message, key or signature"
   kp = signing_keypair("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb")
   other = signing_keypair("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
-  sig = sign_message(keypair_secret(kp), "permit: door 3, until 18:00")
-  assert verify_message(
-    keypair_public(kp),
-    "permit: door 3, until 18:00",
-    sig
-  ) == true
-  assert verify_message(
-    keypair_public(kp),
-    "permit: door 3, until 19:00",
-    sig
-  ) == false
-  assert verify_message(
-    keypair_public(other),
-    "permit: door 3, until 18:00",
-    sig
-  ) == false
-  forged = sign_message(keypair_secret(other), "permit: door 3, until 18:00")
-  assert verify_message(
-    keypair_public(kp),
-    "permit: door 3, until 18:00",
-    forged
-  ) == false
+  sig = sign_message(first(kp), "permit: door 3, until 18:00")
+  assert verify_message(second(kp), "permit: door 3, until 18:00", sig) == true
+  assert verify_message(second(kp), "permit: door 3, until 19:00", sig) == false
+  assert verify_message(second(other), "permit: door 3, until 18:00", sig) ==
+    false
+  forged = sign_message(first(other), "permit: door 3, until 18:00")
+  assert verify_message(second(kp), "permit: door 3, until 18:00", forged) ==
+    false
 end
 
 test "malformed input raises instead of answering false"
@@ -1120,7 +1092,7 @@ end
 public: the half a verifier holds.
 """
 def public(keypair)
-  keypair_public(keypair)
+  second(keypair)
 end
 
 test "the hash chain binds under its graph names"
@@ -1215,7 +1187,7 @@ end
 release_note: The text a release tag carries: the bidama, version, content root, the public
 key and the signature of release_message under the secret key.
 
-    first(split(release_note("p", "1.0.0", "b3:00", keypair_secret(signing_keypair(hash_message("doc"))), "pub"), line_break)) #=> "bidama: p"
+    first(split(release_note("p", "1.0.0", "b3:00", first(signing_keypair(hash_message("doc"))), "pub"), line_break)) #=> "bidama: p"
 """
 def release_note(name, version, content, secret, public)
   signature = sign_message(secret, release_message(name, version, content))
@@ -1294,31 +1266,18 @@ test "a signed release verifies, and an altered, forged, untrusted or foreign on
   content = content_root_of(
     [["Bluefile", hash_message("package")], ["p.b", hash_message("def f()")]]
   )
-  note = release_note(
-    "p",
-    "1.0.0",
-    content,
-    keypair_secret(kp),
-    keypair_public(kp)
-  )
-  trusted = [keypair_public(kp)]
+  note = release_note("p", "1.0.0", content, first(kp), second(kp))
+  trusted = [second(kp)]
   assert release_refusal(note, "p", content, trusted).nil?
   moved = content_root_of(
     [["Bluefile", hash_message("package")], ["p.b", hash_message("def g()")]]
   )
   assert release_refusal(note, "p", moved, trusted)[0] == :altered
-  assert release_refusal(note, "p", content, [keypair_public(other)])[0] ==
-    :untrusted
+  assert release_refusal(note, "p", content, [second(other)])[0] == :untrusted
   assert release_refusal(note, "q", content, trusted)[0] == :other
   forged = replace(note, "version: 1.0.0", "version: 1.0.1")
   assert release_refusal(forged, "p", content, trusted)[0] == :forged
-  stolen = release_note(
-    "p",
-    "1.0.0",
-    moved,
-    keypair_secret(other),
-    keypair_public(kp)
-  )
+  stolen = release_note("p", "1.0.0", moved, first(other), second(kp))
   assert release_refusal(stolen, "p", moved, trusted)[0] == :forged
   assert nth(
     0,
