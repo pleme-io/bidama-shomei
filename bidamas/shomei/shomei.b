@@ -563,10 +563,16 @@ end
 
 @doc """
 verify?: Whether the signature holds for the data under the public key; false only
-for a well-formed signature that does not verify.
+for a well-formed signature that does not verify. The key says which kind it is:
+32 bytes are Ed25519, and an uncompressed point of 65 is P-256, the kind a
+passkey signs with, its signature DER-encoded.
 """
 def verify?(data, signature, public)
-  verify_message(public, data, signature)
+  if string?(public) and length(public) == 130
+    p256_verify(public, data, signature)
+  else
+    verify_message(public, data, signature)
+  end
 end
 
 @doc """
@@ -987,6 +993,14 @@ test "sign and verify? agree with RFC 8032 and fail for a changed input"
     ),
     pub
   ) == false
+end
+
+test "verify? holds a P-256 signature, as a passkey makes one, and refuses garbage under such a key"
+  pub = "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299"
+  sig = "3046022100efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716022100f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8"
+  assert verify?("sample", sig, pub)
+  assert not verify?("simple", sig, pub)
+  assert (verify?("sample", "00", pub) rescue :raised) == :raised
 end
 
 test "sign refuses a secret it cannot place and verify? refuses garbage"
